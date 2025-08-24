@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hindi Mashup – E/A Play‑Along</title>
+<style>
+  :root{
+    --bg:#0f1220; --panel:#171b2e; --accent:#7dd3fc; --accent2:#a78bfa; --text:#e6e9ff;
+    --muted:#9aa3bf; --good:#34d399; --warn:#f59e0b; --bad:#ef4444;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font:16px/1.45 system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+    color:var(--text); background:radial-gradient(1200px 800px at 20% -10%, #1a1f37, #0b0e18) fixed;
+  }
+  header{
+    padding:18px 16px; display:flex; gap:12px; align-items:center; justify-content:space-between;
+    position:sticky; top:0; background:rgba(11,14,24,.65); backdrop-filter: blur(10px); border-bottom:1px solid #2a3153;
+  }
+  h1{margin:0; font-size:18px; letter-spacing:.3px}
+  .controls{display:flex; flex-wrap:wrap; gap:10px; align-items:center}
+  .controls > *{background:var(--panel); border:1px solid #2b335a; color:var(--text); padding:8px 10px; border-radius:10px}
+  button{cursor:pointer; transition:.2s transform ease}
+  button:hover{transform:translateY(-1px)}
+  button.primary{background:linear-gradient(135deg, var(--accent), var(--accent2)); color:#0b0e18; border:none; font-weight:700}
+  .grid{display:grid; gap:14px; padding:14px; grid-template-columns: 330px 1fr 360px}
+  @media (max-width: 1100px){ .grid{grid-template-columns:1fr} header{position:static}}
+  section.panel{background:rgba(17,22,40,.78); border:1px solid #273157; border-radius:14px; padding:14px; min-height:140px}
+  section h2{margin:4px 0 10px; font-size:15px; color:#b8c1e6}
+  .row{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+  input[type="range"]{width:160px}
+  label{font-size:13px; color:var(--muted)}
+  .badge{padding:2px 8px; border-radius:999px; font-size:12px; background:#233055; color:#d9e1ff}
+  /* Lyrics */
+  .lyrics{max-height:60vh; overflow:auto; scroll-behavior:smooth}
+  .line{padding:6px 8px; border-left:3px solid transparent; margin:2px 0; border-radius:6px}
+  .line.now{background:#1d2444; border-left-color:var(--accent)}
+  .chord{display:inline-block; font-weight:700; color:var(--accent); margin-right:8px}
+  .hint{color:var(--muted); font-size:12px}
+  /* Chord charts */
+  .chords{display:grid; grid-template-columns:repeat(2,1fr); gap:10px}
+  .chordbox{background:#121833; border:1px solid #2a3460; border-radius:12px; padding:10px}
+  .gridbox{display:grid; grid-template-columns:repeat(6, 18px); grid-template-rows:repeat(5, 18px); gap:2px; margin-top:8px}
+  .fret{border:1px solid #39457a; border-radius:3px; width:18px; height:18px; position:relative}
+  .dot{position:absolute; inset:2px; border-radius:999px; background:var(--accent)}
+  .x{position:absolute; top:-14px; left:2px; font-size:11px; color:#fca5a5}
+  .o{position:absolute; top:-14px; left:5px; font-size:11px; color:#86efac}
+  /* Tuner */
+  .tuner{display:grid; gap:10px}
+  .tuner .meter{height:12px; background:#20284a; border-radius:999px; overflow:hidden; border:1px solid #33406f}
+  .tuner .needle{height:100%; width:50%; background:linear-gradient(90deg, #fda4af, #fde68a, #86efac);
+    transform-origin:left center; transform:scaleX(.0)}
+  .note{font-size:28px; font-weight:800}
+  .cents{font-size:13px; color:var(--muted)}
+  .status{font-size:12px}
+  .ok{color:var(--good)} .off{color:var(--warn)} .bad{color:var(--bad)}
+  footer{padding:10px 14px; color:#8a93b8; text-align:center}
+  .kbd{font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; padding:2px 6px; border:1px solid #2a335a; border-radius:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎶 Hindi Mashup • Two‑Chord (E ↔ A)</h1>
+  <div class="controls">
+    <button id="play" class="primary">▶︎ Start</button>
+    <button id="stop">■ Stop</button>
+    <span class="badge">Pattern: D – D U – U D U</span>
+    <label>BPM <input id="bpm" type="range" min="60" max="140" value="88"> <span id="bpmv">88</span></label>
+    <label>Transpose
+      <select id="transpose">
+        <!-- maps I–IV pair; shows root -->
+        <option value="E">E–A (orig)</option>
+        <option value="D">D–G</option>
+        <option value="C">C–F</option>
+        <option value="G">G–C</option>
+        <option value="A">A–D</option>
+        <option value="B">B–E</option>
+        <option value="F#">F♯–B</option>
+      </select>
+    </label>
+    <label>Backtrack <input id="backing" type="checkbox" checked></label>
+    <label>Auto‑scroll <input id="autoscroll" type="checkbox" checked></label>
+  </div>
+</header>
+
+<main class="grid">
+  <!-- LEFT: chord charts + quick help -->
+  <section class="panel">
+    <h2>Chord Shapes & Tips</h2>
+    <div class="chords" id="chordShapes"></div>
+    <div class="hint" style="margin-top:8px">
+      Try <span class="kbd">E</span> (022100) and <span class="kbd">A</span> (x02220). Capo up to fit your voice.
+    </div>
+  </section>
+
+  <!-- CENTER: lyrics timeline -->
+  <section class="panel">
+    <h2>Mashup Timeline (E ↔ A loop)</h2>
+    <div class="lyrics" id="lyrics"></div>
+  </section>
+
+  <!-- RIGHT: tuner / mic -->
+  <section class="panel">
+    <h2>Live Tuner (Mic)</h2>
+    <div class="tuner">
+      <div class="row">
+        <button id="micBtn">🎤 Enable Mic</button>
+        <span class="status off" id="micStatus">Mic off</span>
+      </div>
+      <div class="row" style="justify-content:space-between">
+        <div class="note" id="note">–</div>
+        <div>
+          <div class="cents"><span id="cents">0</span> cents</div>
+          <div class="hint">Aim ±10¢ for “in tune”.</div>
+        </div>
+      </div>
+      <div class="meter"><div class="needle" id="needle"></div></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Pro tips: Tap <span class="kbd">Space</span> to toggle play, <span class="kbd">↑/↓</span> BPM, <span class="kbd">T</span> transpose.
+</footer>
+
+<script>
+/* --------------------------
+   Song Data (two-chord loop)
+--------------------------- */
+const SECTIONS = [
+  { title: "Tera Ban Jaunga", lines: [
+    ["E","Main tera ban jaunga…"], ["A","Main tera ban jaunga…"],
+    ["E","Main tera ban jaunga…"], ["A","Bas tera hi reh jaunga…"]
+  ]},
+  { title: "Tum Hi Ho", lines: [
+    ["E","Tum hi ho… ab tum hi ho…"], ["A","Zindagi ab tum hi ho…"],
+    ["E","Chain bhi… mera dard bhi…"], ["A","Meri aashiqui ab tum hi ho…"]
+  ]},
+  { title: "Pee Loon", lines: [
+    ["E","Pee loon… teri neeli neeli aankhon se shabnam…"],
+    ["A","Pee loon… tere geele geele hontoon ki sargam…"],
+  ]},
+  { title: "Raabta", lines: [
+    ["E","Kehte hain… khuda ne iss jahan mein…"],
+    ["A","Kisi ke liye… sabhi ke liye… koi na koi hai… raabta…"]
+  ]},
+  { title: "Kaise Hua", lines: [
+    ["E","Kaise hua… kaise hua…"], ["A","Tu itna zaroori kaise hua…"],
+  ]},
+];
+
+/* --------------------------
+   Utilities: music theory
+--------------------------- */
+const NOTE_ORDER = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const IV_FROM_I = k => {
+  const i = NOTE_ORDER.indexOf(k.replace("♯","#"));
+  return NOTE_ORDER[(i+5)%12];
+};
+const transposePair = (root) => [root, IV_FROM_I(root)];
+
+const displayChord = (roman, root) => {
+  // map I->root, IV->its fourth; we only use E/A style input ["E"] or ["A"]
+  const [I, IV] = transposePair(root);
+  return roman === "E" ? I : IV; // using "E" as I and "A" as IV in our dataset
+};
+
+/* --------------------------
+   Render: chord boxes
+--------------------------- */
+const CHORD_SHAPES = {
+  "E": {name:"E", open:[0,2,2,1,0,0], fing:[0,2,3,1,0,0]},
+  "A": {name:"A", open:[-1,0,2,2,2,0], fing:[-1,0,2,3,4,0]},
+  "D": {name:"D", open:[-1,-1,0,2,3,2], fing:[-1,-1,0,1,3,2]},
+  "G": {name:"G", open:[3,2,0,0,0,3], fing:[2,1,0,0,0,3]},
+  "C": {name:"C", open:[-1,3,2,0,1,0], fing:[-1,3,2,0,1,0]},
+  "B": {name:"B", open:[2,2,4,4,4,2], barre:true},
+  "F#": {name:"F♯", open:[2,4,4,3,2,2], barre:true},
+  "F": {name:"F", open:[1,3,3,2,1,1], barre:true},
+};
+function renderChordBox(root){
+  const cont = document.createElement("div");
+  cont.className = "chordbox";
+  const h = document.createElement("div");
+  h.innerHTML = `<strong>${root}</strong> – ${root==="E"||root==="A" ? "Open" : "Barre ok"}`;
+  const grid = document.createElement("div"); grid.className="gridbox";
+  // very simple visual: fill dots on strings where value>0 (approx)
+  const shape = CHORD_SHAPES[root] || CHORD_SHAPES["E"];
+  for(let r=0;r<5;r++){
+    for(let c=0;c<6;c++){
+      const f = document.createElement("div"); f.className="fret";
+      grid.appendChild(f);
+    }
+  }
+  // dots for fretted strings (approx visualization)
+  const fretMap = shape.open;
+  // place dots on row depending on fret number (1-5 clamped)
+  fretMap.forEach((val, idx) => {
+    if(val === -1 || val === 0) return;
+    const col = idx; const row = Math.min(val,5)-1;
+    const cellIndex = row*6 + col;
+    const cell = grid.children[cellIndex]; if(!cell) return;
+    const d=document.createElement("div"); d.className="dot"; cell.appendChild(d);
+  });
+  cont.appendChild(h); cont.appendChild(grid); return cont;
+}
+function refreshChordShapes(){
+  const holder = document.getElementById("chordShapes"); holder.innerHTML="";
+  const root = document.getElementById("transpose").value.replace("♯","#");
+  const [I, IV] = transposePair(root);
+  holder.appendChild(renderChordBox(I));
+  holder.appendChild(renderChordBox(IV));
+}
+
+/* --------------------------
+   Render: lyrics list
+--------------------------- */
+const lyricsEl = document.getElementById("lyrics");
+function renderLyrics(){
+  const root = document.getElementById("transpose").value.replace("♯","#");
+  lyricsEl.innerHTML = "";
+  let idx=0;
+  SECTIONS.forEach(sec=>{
+    const h = document.createElement("div");
+    h.className="hint"; h.style.margin="8px 0 2px"; h.textContent = `— ${sec.title} —`;
+    lyricsEl.appendChild(h);
+    sec.lines.forEach(([romanChord, text])=>{
+      const p = document.createElement("div");
+      p.className="line"; p.dataset.index=idx++;
+      const chord = displayChord(romanChord, root);
+      p.innerHTML = `<span class="chord">${chord}</span>${text}`;
+      lyricsEl.appendChild(p);
+    });
+  });
+}
+renderLyrics(); refreshChordShapes();
+
+/* --------------------------
+   Transport / timing / metronome / backing
+--------------------------- */
+let audioCtx, tickBuf, tInterval, isPlaying=false, curIndex=0, startTime=0, nextBeatTime=0;
+let beat=0; // 0..3
+function initAudio(){
+  if(audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  // create click buffers (accent + normal)
+  tickBuf = {
+    strong: mkClick(2000, 0.002, 0.04),
+    weak: mkClick(1400, 0.002, 0.03)
+  };
+}
+function mkClick(freq, attack, dur){
+  const sr = 44100, len = Math.floor(sr*dur);
+  const buffer = audioCtx.createBuffer(1, len, sr);
+  const data = buffer.getChannelData(0);
+  for(let i=0;i<len;i++){
+    const env = Math.exp(-5*i/len);
+    data[i] = Math.sin(2*Math.PI*freq*i/sr) * env;
+  }
+  return buffer;
+}
+function scheduleClick(time){
+  const src = audioCtx.createBufferSource();
+  src.buffer = (beat%4===0)? tickBuf.strong : tickBuf.weak;
+  const gain = audioCtx.createGain(); gain.gain.value = (beat%4===0)? 0.7 : 0.45;
+  src.connect(gain).connect(audioCtx.destination);
+  src.start(time);
+}
+function scheduleBacking(time){
+  if(!document.getElementById("backing").checked) return;
+  // simple 8th‑note “down-up” strum using filtered noise + tone for body
+  const chord = currentChord();
+  const freqs = chordFrequencies(chord);
+  const pattern = [0, .25, .5, .75]; // 4 strums per beat group
+  pattern.forEach((off,i)=>{
+    const when = time + off * secPerBeat();
+    freqs.forEach(f=>{
+      const o = audioCtx.createOscillator(); o.type="triangle"; o.frequency.setValueAtTime(f, when);
+      const g = audioCtx.createGain(); g.gain.setValueAtTime(0.0001, when);
+      g.gain.exponentialRampToValueAtTime(0.12, when+0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, when+0.18);
+      const filt = audioCtx.createBiquadFilter(); filt.type="lowpass"; filt.frequency.value = 2200;
+      o.connect(g).connect(filt).connect(audioCtx.destination);
+      o.start(when); o.stop(when+0.22);
+    });
+  });
+}
+function chordFrequencies(name){
+  // very light voicing: root third fifth across 3 octaves
+  const midi = n => NOTE_ORDER.indexOf(n)%12;
+  const A4=440, A4midi=69;
+  const toFreq = m => 440 * Math.pow(2,(m-69)/12);
+  const base = { "C":60,"C#":61,"D":62,"D#":63,"E":64,"F":65,"F#":66,"G":67,"G#":68,"A":69,"A#":70,"B":71 }[name];
+  const triad = [0,4,7].map(semi => base+semi);
+  const spread = triad.concat(triad.map(x=>x+12)).concat(triad.map(x=>x-12));
+  return spread.map(toFreq);
+}
+function currentChord(){
+  const root = document.getElementById("transpose").value.replace("♯","#");
+  const [I, IV] = transposePair(root);
+  // each lyric line = one bar, alternate I/IV based on the original E/A tag
+  const el = document.querySelector(`.line[data-index="${curIndex}"]`);
+  const hasI = el && el.querySelector(".chord")?.textContent === I;
+  return hasI? I : IV;
+}
+function bpm(){ return Number(document.getElementById("bpm").value); }
+function secPerBeat(){ return 60 / bpm(); }
+
+function start(){
+  initAudio(); isPlaying=true;
+  startTime = audioCtx.currentTime; nextBeatTime = startTime + 0.05; beat=0;
+  curIndex = Number(document.querySelector('.line.now')?.dataset.index || 0);
+  loop();
+  document.getElementById("play").disabled = true;
+}
+function stop(){
+  isPlaying=false;
+  document.getElementById("play").disabled = false;
+}
+function loop(){
+  if(!isPlaying) return;
+  while(nextBeatTime < audioCtx.currentTime + 0.2){
+    scheduleClick(nextBeatTime);
+    if(beat%4===0){ // schedule chord strums per bar
+      scheduleBacking(nextBeatTime);
+      advanceLyrics();
+    }
+    beat++; nextBeatTime += secPerBeat();
+  }
+  requestAnimationFrame(loop);
+}
+
+function advanceLyrics(){
+  const lines = [...document.querySelectorAll(".line")];
+  lines.forEach(l=>l.classList.remove("now"));
+  const el = document.querySelector(`.line[data-index="${curIndex}"]`);
+  if(el){
+    el.classList.add("now");
+    if(document.getElementById("autoscroll").checked){
+      el.scrollIntoView({behavior:"smooth", block:"center"});
+    }
+    curIndex++;
+  } else {
+    // end -> stop
+    stop();
+  }
+}
+
+/* --------------------------
+   Tuner (autocorrelation)
+--------------------------- */
+let micStream=null, analyser=null, buf=null;
+async function enableMic(){
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation:false, noiseSuppression:false}});
+    micStream = audioCtx ? audioCtx.createMediaStreamSource(stream) :
+      (initAudio(), audioCtx.createMediaStreamSource(stream));
+    analyser = audioCtx.createAnalyser(); analyser.fftSize=2048;
+    micStream.connect(analyser); buf = new Float32Array(analyser.fftSize);
+    document.getElementById("micStatus").textContent="Listening…";
+    document.getElementById("micStatus").className="status ok";
+    tuneLoop();
+  }catch(e){
+    document.getElementById("micStatus").textContent="Mic blocked";
+    document.getElementById("micStatus").className="status bad";
+  }
+}
+function autoCorrelate(buf, sampleRate){
+  // Basic ACF pitch detector
+  const SIZE = buf.length; let rms=0;
+  for(let i=0;i<SIZE;i++){ const v=buf[i]; rms+=v*v; }
+  rms = Math.sqrt(rms/SIZE); if(rms<0.01) return -1;
+  let r1=0, r2=SIZE-1, th=0.2;
+  for(let i=0;i<SIZE/2;i++){ if(Math.abs(buf[i])<th){ r1=i; break; } }
+  for(let i=1;i<SIZE/2;i++){ if(Math.abs(buf[SIZE-i])<th){ r2=SIZE-i; break; } }
+  buf = buf.slice(r1, r2); const newSize = buf.length;
+  const c = new Array(newSize).fill(0);
+  for(let i=0;i<newSize;i++){ for(let j=0;j<newSize-i;j++){ c[i]+=buf[j]*buf[j+i]; } }
+  let d=0; while(c[d]>c[d+1]) d++;
+  let maxval=-1, maxpos=-1;
+  for(let i=d;i<newSize;i++){ if(c[i]>maxval){ maxval=c[i]; maxpos=i; } }
+  const T0 = maxpos;
+  return sampleRate/T0;
+}
+function noteFromFreq(f){
+  const A4=440;
+  const n = Math.round(12 * Math.log2(f / A4)) + 69;
+  const name = NOTE_ORDER[n%12];
+  const cents = Math.floor(1200 * Math.log2(f / (440*Math.pow(2,(n-69)/12))));
+  return {name, n, cents};
+}
+function tuneLoop(){
+  if(!analyser) return;
+  analyser.getFloatTimeDomainData(buf);
+  const freq = autoCorrelate(buf, audioCtx.sampleRate);
+  const noteEl = document.getElementById("note");
+  const centsEl = document.getElementById("cents");
+  const needle = document.getElementById("needle");
+  if(freq>0 && freq<1500){
+    const {name, cents} = noteFromFreq(freq);
+    noteEl.textContent = name;
+    centsEl.textContent = cents;
+    const amt = Math.max(0, Math.min(1, (100 - Math.abs(cents)) / 100));
+    needle.style.transform = `scaleX(${amt})`;
+  }else{
+    noteEl.textContent = "—";
+    centsEl.textContent = 0;
+    needle.style.transform = "scaleX(0.0)";
+  }
+  requestAnimationFrame(tuneLoop);
+}
+
+/* --------------------------
+   Events & UX
+--------------------------- */
+document.getElementById("play").addEventListener("click", start);
+document.getElementById("stop").addEventListener("click", stop);
+document.getElementById("bpm").addEventListener("input", e=>{
+  document.getElementById("bpmv").textContent = e.target.value;
+});
+document.getElementById("transpose").addEventListener("change", ()=>{
+  renderLyrics(); refreshChordShapes();
+});
+document.getElementById("backing").addEventListener("change", ()=>{});
+document.getElementById("autoscroll").addEventListener("change", ()=>{});
+document.getElementById("micBtn").addEventListener("click", enableMic);
+
+// Keyboard shortcuts
+window.addEventListener("keydown", (e)=>{
+  if(e.code==="Space"){ e.preventDefault(); isPlaying? stop(): start(); }
+  if(e.code==="ArrowUp"){ const r=document.getElementById("bpm"); r.value=Math.min(140, Number(r.value)+2); r.dispatchEvent(new Event("input")); }
+  if(e.code==="ArrowDown"){ const r=document.getElementById("bpm"); r.value=Math.max(60, Number(r.value)-2); r.dispatchEvent(new Event("input")); }
+  if(e.key.toLowerCase()==="t"){
+    const sel=document.getElementById("transpose"); sel.selectedIndex=(sel.selectedIndex+1)%sel.options.length; sel.dispatchEvent(new Event("change"));
+  }
+});
+</script>
+</body>
+</html>
